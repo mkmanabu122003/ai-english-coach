@@ -7,8 +7,8 @@ import {
   incrementDailyStat,
 } from "../services/firestore";
 import { getProfile, replyText, getContent } from "../services/line";
-import { chatCompletion, transcribeAudio } from "../services/openai";
-import { buildSystemPrompt, extractLevel, shouldReassessLevel } from "../prompts/systemPrompt";
+import { chatCompletionWithCoaching, transcribeAudio } from "../services/openai";
+import { buildSystemPrompt, shouldReassessLevel } from "../prompts/systemPrompt";
 import { getVoiceAddition } from "../prompts/voicePrompt";
 import { withErrorHandling } from "../middleware/errorHandler";
 import { checkRateLimit } from "../middleware/rateLimiter";
@@ -86,7 +86,7 @@ export async function handleVoiceChat(
     ];
 
     const chatStartMs = Date.now();
-    const result = await chatCompletion(messages);
+    const result = await chatCompletionWithCoaching(messages);
     const chatLatencyMs = Date.now() - chatStartMs;
 
     logger.info("API call completed", {
@@ -112,26 +112,23 @@ export async function handleVoiceChat(
     let responseText = result.text;
 
     // レベル再判定チェック
-    if (shouldReassessLevel(user)) {
-      const { level, cleanResponse } = extractLevel(responseText);
-      responseText = cleanResponse;
-      if (level && level !== user.englishLevel) {
-        const { Timestamp: Ts } = await import("firebase-admin/firestore");
-        const previousLevel = user.englishLevel;
-        await updateUser(userId, {
-          englishLevel: level as User["englishLevel"],
-          levelHistory: [
-            ...(user.levelHistory ?? []),
-            { level, changedAt: Ts.now() },
-          ],
-        }, lang);
-        const levelNames: Record<string, string> = {
-          beginner: "Beginner",
-          intermediate: "Intermediate",
-          advanced: "Advanced",
-        };
-        responseText += `\n\n🎊 レベルアップ！ ${levelNames[previousLevel] ?? previousLevel} → ${levelNames[level] ?? level}\nこれまでの努力の成果です！`;
-      }
+    if (shouldReassessLevel(user) && result.levelAssessment && result.levelAssessment !== user.englishLevel) {
+      const { Timestamp: Ts } = await import("firebase-admin/firestore");
+      const previousLevel = user.englishLevel;
+      const newLevel = result.levelAssessment;
+      await updateUser(userId, {
+        englishLevel: newLevel,
+        levelHistory: [
+          ...(user.levelHistory ?? []),
+          { level: newLevel, changedAt: Ts.now() },
+        ],
+      }, lang);
+      const levelNames: Record<string, string> = {
+        beginner: "Beginner",
+        intermediate: "Intermediate",
+        advanced: "Advanced",
+      };
+      responseText += `\n\n🎊 レベルアップ！ ${levelNames[previousLevel] ?? previousLevel} → ${levelNames[newLevel] ?? newLevel}\nこれまでの努力の成果です！`;
     }
 
     if (milestoneResult.messages.length > 0) {
@@ -164,6 +161,8 @@ export async function handleVoiceChat(
         promptTokens: result.usage.promptTokens,
         completionTokens: result.usage.completionTokens,
       },
+      scores: result.scores,
+      corrections: result.corrections,
     }, lang);
 
     // 統計カウンターのインクリメント

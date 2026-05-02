@@ -9,8 +9,8 @@ import {
   incrementDailyStat,
 } from "../services/firestore";
 import { getProfile, replyText, replyFlexMessage } from "../services/line";
-import { chatCompletion } from "../services/openai";
-import { buildSystemPrompt, extractLevel, shouldReassessLevel } from "../prompts/systemPrompt";
+import { chatCompletionWithCoaching } from "../services/openai";
+import { buildSystemPrompt, shouldReassessLevel } from "../prompts/systemPrompt";
 import { withErrorHandling } from "../middleware/errorHandler";
 import { checkRateLimit } from "../middleware/rateLimiter";
 import { sanitizeTextInput } from "../middleware/validator";
@@ -128,7 +128,7 @@ export async function handleTextChat(
     ];
 
     const startMs = Date.now();
-    const result = await chatCompletion(messages);
+    const result = await chatCompletionWithCoaching(messages);
     const latencyMs = Date.now() - startMs;
 
     logger.info("API call completed", {
@@ -143,36 +143,34 @@ export async function handleTextChat(
 
     // 7. レベル抽出・更新（初回判定 or 定期再判定）
     let responseText = result.text;
-    if (user.englishLevel === "unset" || shouldReassessLevel(user)) {
-      const { level, cleanResponse } = extractLevel(responseText);
-      responseText = cleanResponse;
-      if (level && level !== user.englishLevel) {
-        const { Timestamp: Ts } = await import("firebase-admin/firestore");
-        const previousLevel = user.englishLevel;
-        const updates: Partial<User> = {
-          englishLevel: level as User["englishLevel"],
-          levelHistory: [
-            ...(user.levelHistory ?? []),
-            { level, changedAt: Ts.now() },
-          ],
+    const shouldHandleLevel = user.englishLevel === "unset" || shouldReassessLevel(user);
+    if (shouldHandleLevel && result.levelAssessment && result.levelAssessment !== user.englishLevel) {
+      const { Timestamp: Ts } = await import("firebase-admin/firestore");
+      const previousLevel = user.englishLevel;
+      const newLevel = result.levelAssessment;
+      const updates: Partial<User> = {
+        englishLevel: newLevel,
+        levelHistory: [
+          ...(user.levelHistory ?? []),
+          { level: newLevel, changedAt: Ts.now() },
+        ],
+      };
+      if (user.englishLevel === "unset") {
+        updates.onboardingStatus = {
+          ...(user.onboardingStatus ?? { firstText: false, levelSet: false, pushTimeSet: false, firstVoice: false, streak3: false }),
+          levelSet: true,
         };
-        if (user.englishLevel === "unset") {
-          updates.onboardingStatus = {
-            ...(user.onboardingStatus ?? { firstText: false, levelSet: false, pushTimeSet: false, firstVoice: false, streak3: false }),
-            levelSet: true,
-          };
-        }
-        await updateUser(userId, updates, lang);
+      }
+      await updateUser(userId, updates, lang);
 
-        // レベルアップ通知（初回判定時は除く）
-        if (previousLevel !== "unset") {
-          const levelNames: Record<string, string> = {
-            beginner: "Beginner",
-            intermediate: "Intermediate",
-            advanced: "Advanced",
-          };
-          responseText += `\n\n🎊 レベルアップ！ ${levelNames[previousLevel] ?? previousLevel} → ${levelNames[level] ?? level}\nこれまでの努力の成果です！`;
-        }
+      // レベルアップ通知（初回判定時は除く）
+      if (previousLevel !== "unset") {
+        const levelNames: Record<string, string> = {
+          beginner: "Beginner",
+          intermediate: "Intermediate",
+          advanced: "Advanced",
+        };
+        responseText += `\n\n🎊 レベルアップ！ ${levelNames[previousLevel] ?? previousLevel} → ${levelNames[newLevel] ?? newLevel}\nこれまでの努力の成果です！`;
       }
     }
 
@@ -226,6 +224,8 @@ export async function handleTextChat(
         promptTokens: result.usage.promptTokens,
         completionTokens: result.usage.completionTokens,
       },
+      scores: result.scores,
+      corrections: result.corrections,
     }, lang);
 
     // 統計カウンターのインクリメント（日次統計ドキュメントへ）

@@ -84,6 +84,20 @@ export interface User {
 
 // ── Chat & Reports ──
 
+export interface CoachingScores {
+  structure: number;       // 1-5
+  depth: number;           // 1-5
+  english: number;         // 1-5 (Spanish quality on the es bot)
+  fluency: number | null;  // 1-5 for voice; null for text
+  hospitality: number;     // 1-5
+}
+
+export interface CoachingCorrection {
+  before: string;
+  after: string;
+  reason: string;
+}
+
 export interface ChatLog {
   type: "text" | "voice";
   userMessage: string;
@@ -92,6 +106,8 @@ export interface ChatLog {
     promptTokens: number;
     completionTokens: number;
   };
+  scores?: CoachingScores;
+  corrections?: CoachingCorrection[];
   createdAt: Timestamp;
 }
 
