@@ -6,10 +6,10 @@
 
 | レイヤー | 技術 |
 |---------|------|
-| Runtime | Node.js 20 / TypeScript |
+| Runtime | Node.js 22 / TypeScript |
 | Infrastructure | Firebase Cloud Functions v2 (asia-northeast1) |
 | Database | Cloud Firestore |
-| AI | Anthropic Claude Sonnet 4 |
+| AI | Anthropic Claude Sonnet 5.6 |
 | 音声文字起こし | Google Cloud Speech-to-Text |
 | メッセージング | LINE Messaging API |
 | シークレット管理 | Google Cloud Secret Manager |

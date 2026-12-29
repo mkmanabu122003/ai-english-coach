@@ -15,7 +15,7 @@ import { checkRateLimit } from "../middleware/rateLimiter";
 import { updateStreak } from "../utils/streak";
 import { checkMilestones } from "../utils/milestones";
 import { getTodayJST } from "../utils/dateUtils";
-import { RATE_LIMITS } from "../config/constants";
+import { AI_MODEL, RATE_LIMITS } from "../config/constants";
 import { TargetLanguage, getLangStrings, LanguageStrings } from "../config/languages";
 import { User } from "../types";
 
@@ -93,7 +93,7 @@ export async function handleVoiceChat(
       userId,
       type: "voice_chat",
       lang,
-      model: "claude-sonnet-4",
+      model: AI_MODEL,
       promptTokens: result.usage.promptTokens,
       completionTokens: result.usage.completionTokens,
       latencyMs: chatLatencyMs,

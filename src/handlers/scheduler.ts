@@ -16,7 +16,7 @@ import {
   NudgeType,
 } from "../prompts/pushMessages";
 import { getCurrentHourJST, getTodayJST, getWeekId } from "../utils/dateUtils";
-import { PUSH_BATCH_SIZE, PUSH_BATCH_DELAY_MS, INACTIVE_ALERT_DAYS } from "../config/constants";
+import { AI_MODEL, PUSH_BATCH_SIZE, PUSH_BATCH_DELAY_MS, INACTIVE_ALERT_DAYS } from "../config/constants";
 import { TargetLanguage, getLangStrings } from "../config/languages";
 import { calculateSkillScores, formatScoreDelta } from "../utils/skillScore";
 import { User } from "../types";
@@ -268,8 +268,7 @@ async function sendWeeklyReport(user: User, lang: TargetLanguage): Promise<void>
 
       const startMs = Date.now();
       const result = await chatCompletion(
-        [{ role: "user", content: prompt }],
-        hasCorrections ? 400 : 200
+        [{ role: "user", content: prompt }]
       );
       const latencyMs = Date.now() - startMs;
 
@@ -277,7 +276,7 @@ async function sendWeeklyReport(user: User, lang: TargetLanguage): Promise<void>
         userId: user.lineUserId,
         type: "weekly_report",
         lang,
-        model: "claude-sonnet-4",
+        model: AI_MODEL,
         promptTokens: result.usage.promptTokens,
         completionTokens: result.usage.completionTokens,
         latencyMs,
