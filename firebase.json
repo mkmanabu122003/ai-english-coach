@@ -1,7 +1,7 @@
 {
   "functions": {
     "source": ".",
-    "runtime": "nodejs20",
+    "runtime": "nodejs22",
     "codebase": "ai-english-coach",
     "ignore": [
       "node_modules",

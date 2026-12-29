@@ -18,6 +18,7 @@ import { updateStreak } from "../utils/streak";
 import { checkMilestones } from "../utils/milestones";
 import { getTodayJST } from "../utils/dateUtils";
 import {
+  AI_MODEL,
   CONTEXT_WINDOW_SIZE,
   CONTEXT_RESET_MINUTES,
 } from "../config/constants";
@@ -135,7 +136,7 @@ export async function handleTextChat(
       userId,
       type: "text_chat",
       lang,
-      model: "claude-sonnet-4",
+      model: AI_MODEL,
       promptTokens: result.usage.promptTokens,
       completionTokens: result.usage.completionTokens,
       latencyMs,

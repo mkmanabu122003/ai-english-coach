@@ -2,7 +2,9 @@ import Anthropic from "@anthropic-ai/sdk";
 import speech from "@google-cloud/speech";
 import { getSecret } from "../config/secrets";
 import {
+  AI_EFFORT,
   AI_MAX_TOKENS,
+  AI_MODEL,
   AI_TIMEOUT_MS,
   MAX_RETRIES,
 } from "../config/constants";
@@ -29,7 +31,7 @@ function isRetryable(err: unknown): boolean {
 
 function getRetryAfterMs(err: unknown): number | null {
   if (err instanceof Anthropic.APIError && err.status === 429) {
-    const header = (err.headers as Record<string, string>)?.["retry-after"];
+    const header = err.headers?.get("retry-after");
     if (header) {
       const seconds = Number(header);
       if (!Number.isNaN(seconds)) {
@@ -53,8 +55,7 @@ export interface ChatCompletionResult {
 }
 
 export async function chatCompletion(
-  messages: Array<{ role: string; content: string }>,
-  maxTokens?: number
+  messages: Array<{ role: string; content: string }>
 ): Promise<ChatCompletionResult> {
   const anthropic = await getClient();
   let lastError: unknown;
@@ -71,16 +72,22 @@ export async function chatCompletion(
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
     try {
       const response = await anthropic.messages.create({
-        model: "claude-sonnet-4-20250514",
+        model: AI_MODEL,
         system: systemMessage?.content,
         messages: conversationMessages,
-        max_tokens: maxTokens ?? AI_MAX_TOKENS,
-        temperature: 0.7,
+        max_tokens: AI_MAX_TOKENS,
+        output_config: { effort: AI_EFFORT },
       });
 
       const textBlock = response.content.find((b) => b.type === "text");
+      const text = textBlock?.type === "text" ? textBlock.text.trim() : "";
+      // A refusal, or running out of tokens while thinking, can leave no text.
+      // LINE rejects empty messages, so let the caller send its error reply.
+      if (response.stop_reason === "refusal" || text.length === 0) {
+        throw new Error(`AI returned no usable text (stop_reason: ${response.stop_reason})`);
+      }
       return {
-        text: textBlock?.type === "text" ? textBlock.text : "",
+        text,
         usage: {
           promptTokens: response.usage.input_tokens,
           completionTokens: response.usage.output_tokens,
